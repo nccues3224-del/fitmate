@@ -1218,3 +1218,333 @@ input[type="checkbox"] {
     min-height: 42px;
   }
 }
+/* V0.2–V0.5 additions */
+dialog.wide {
+  width: min(760px, 96vw);
+}
+dialog ol {
+  padding-left: 1.4em;
+  line-height: 1.9;
+}
+.dot {
+  font-style: normal;
+  background: #e8453c;
+  color: white;
+  border-radius: 99px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 12px;
+  display: inline-grid;
+  place-items: center;
+}
+.cast button {
+  position: relative;
+}
+.cast .tag {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  translate: -50%;
+  white-space: nowrap;
+  box-shadow: var(--lift);
+  border: 1px solid #e4bd78;
+  pointer-events: none;
+}
+.xp small {
+  background: #fffc;
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.pet1 {
+  scale: 1.08;
+}
+.pet2 {
+  scale: 1.17;
+}
+.pet3 {
+  scale: 1.27;
+  filter: drop-shadow(0 0 10px #fff59a);
+}
+.xp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(330px, 58%);
+}
+.xp .track {
+  flex: 1;
+  border: 1px solid #e4cf9f;
+}
+.xp small {
+  white-space: nowrap;
+}
+.quest,
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.quest b,
+.slot b {
+  font-size: 22px;
+  flex: none;
+}
+.slot b {
+  font-size: 15px;
+  width: 3em;
+  color: #075637;
+}
+.quest span,
+.slot span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.slot {
+  margin: 6px 0;
+}
+.quest.got {
+  opacity: 0.65;
+}
+.quest.bonus {
+  background: #fff6d6;
+}
+.levelup {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 0;
+  animation: pop 0.5s;
+}
+.levelup .sprite {
+  width: 110px;
+  animation: bounce 1.6s infinite;
+}
+.levelup .spr {
+  width: 80px;
+}
+.levelup strong {
+  font-size: 46px;
+  color: #e08a00;
+  text-shadow: 0 3px #fff, 0 5px 10px #c7801f55;
+  align-self: center;
+}
+.tiles small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tiles button:has(small) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.tiles button.done {
+  opacity: 0.55;
+}
+.stat > div {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.stat b {
+  display: block;
+  font-size: 18px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.chips button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: min(46dvh, 380px);
+  overflow-y: auto;
+  padding: 6px 2px;
+  margin-bottom: 4px;
+}
+.msg {
+  max-width: 86%;
+  align-self: flex-start;
+  padding: 9px 13px;
+  border-radius: 6px 18px 18px 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  line-height: 1.65;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.msg.me {
+  align-self: flex-end;
+  border-radius: 18px 6px 18px 18px;
+  background: linear-gradient(#0c9860, #00633e);
+  color: white;
+  border: 0;
+}
+.msg .chips {
+  margin: 6px 0 0;
+}
+.msg .chips button {
+  background: #effbe9;
+  border-color: #a6d88a;
+  color: #075637;
+}
+#chat {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin: 6px 0;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 150px;
+  margin: 6px 0 4px;
+}
+.bars > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.bars i {
+  width: 100%;
+  min-height: 3px;
+  background: linear-gradient(#ffc152, #ff9a3c);
+  border-radius: 7px 7px 2px 2px;
+  animation: grow 0.6s ease-out;
+  transform-origin: bottom;
+}
+.bars small {
+  font-size: 11px;
+}
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.macro {
+  display: flex;
+  height: 14px;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 8px 0 2px;
+}
+.macro i {
+  width: var(--w);
+  background: var(--c);
+}
+.plan button {
+  justify-content: space-between;
+}
+.plan small {
+  font-size: 13px;
+}
+.now {
+  display: grid;
+  justify-items: center;
+  padding: 8px 0 12px;
+}
+.now b {
+  font-size: 30px;
+  color: #075637;
+}
+.timer {
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #e08a00;
+  font-variant-numeric: tabular-nums;
+}
+.pose-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cam {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #173d30 url(assets/village.webp) center / cover;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.cam video,
+.cam canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+.cam strong {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  font-size: 64px;
+  color: white;
+  text-shadow: 0 3px 10px #0008;
+}
+.cam strong.hit {
+  animation: pop 0.35s;
+}
+.cam span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px;
+  text-align: center;
+  background: #0b2a20cc;
+  color: white;
+}
+@media (max-width: 760px) {
+  .xp {
+    width: 58%;
+  }
+  .xp small {
+    font-size: 11px;
+  }
+  .cast .tag {
+    font-size: 12px;
+  }
+}
+#guess .chips .active {
+  background: linear-gradient(#0c9860, #00633e);
+  color: white;
+  border-color: #087747;
+}
+#guess .chips .active small {
+  color: #d9ffe8;
+}
+.guessing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.guessing .spr {
+  width: 48px;
+  animation: bounce 1s infinite;
+}

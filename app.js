@@ -98,7 +98,8 @@ function toast(t) {
   $("#notice").textContent = t;
   toastId = setTimeout(() => ($("#notice").textContent = ""), 3200);
 }
-function modal(title, html) {
+function modal(title, html, wide = false) {
+  box.classList.toggle("wide", wide);
   box.innerHTML =
     "<h2>" + title + btn("close", "", "x", "round", "關閉") + "</h2>" + html;
   if (!box.open) box.showModal();
@@ -112,6 +113,8 @@ function closeBox() {
   }
 }
 box.addEventListener("close", () => {
+  stopRun();
+  stopPose();
   if (photoUrl) {
     URL.revokeObjectURL(photoUrl);
     photoUrl = null;
@@ -141,7 +144,7 @@ function save() {
 }
 function fresh() {
   return {
-    version: 1,
+    version: 2,
     name: "冒險者",
     role: roles[0],
     goal: goals[0],
@@ -150,6 +153,13 @@ function fresh() {
     view: "village",
     days: {},
     still: false,
+    coins: 0,
+    gems: 0,
+    lvSeen: 1,
+    claimed: {},
+    pet: { name: "芽芽", bond: 0, care: {} },
+    memory: { notes: [], chats: [], first: "", last: "", count: 0 },
+    favs: [],
   };
 }
 function effects() {
@@ -235,7 +245,11 @@ function profile(newSlot = "") {
       num("weight", "體重（kg）", 999, p.weight, 0.1) +
       "</div><small>" +
       warn() +
-      ' 職業外觀於後續版本開放。</small><div class="actions">' +
+      ' 每種職業有不同的經驗加成：' +
+      Object.entries(ROLE)
+        .map(([k, r]) => r.emoji + k + " " + r.perk)
+        .join("、") +
+      '。</small><div class="actions">' +
       (newSlot ? btn("skip:" + newSlot, "略過設定") : "") +
       '<button class="pill green">' +
       (newSlot ? "進入冒險村" : "儲存資料") +
@@ -275,7 +289,7 @@ function draw() {
   app.innerHTML =
     "<header>" +
     brand +
-    btn("profile", '<i class="face"></i>Lv.1', "", "level", "個人資料") +
+    btn("house", '<i class="face"></i>Lv.' + levelInfo().lv, "", "level", "個人小屋") +
     '<div class="tabs">' +
     btn("village", "冒險村", "house", "tab " + (village ? "active" : "")) +
     btn(
@@ -284,7 +298,11 @@ function draw() {
       "heart-pulse",
       "tab " + (!village ? "active" : ""),
     ) +
-    '</div><div class="wallet"><span class="chip" title="金幣">🪙 0</span><span class="chip" title="星鑽">💎 0</span><span class="chip" title="友情點數">🩷 0</span>' +
+    '</div><div class="wallet"><span class="chip" title="金幣">🪙 ' +
+    player.coins +
+    '</span><span class="chip" title="星鑽">💎 ' +
+    player.gems +
+    '</span><span class="chip" title="友情點數">🩷 0</span>' +
     gear +
     "</div></header>" +
     (village ? map() : dashboard());
@@ -298,15 +316,46 @@ function map() {
       .map(([a, t, i], j) => btn(a, t, i, "loc l" + j))
       .join("") +
     '<div class="cast">' +
-    btn("profile", "", "", "sprite", "冒險者資料") +
-    btn("guide", "", "", "sprite spr", "芽芽引導") +
+    btn(
+      "house",
+      '<span class="tag">' + role().emoji + " " + esc(player.role) + " Lv." + levelInfo().lv + "</span>",
+      "",
+      "sprite",
+      "個人小屋",
+    ) +
+    btn(
+      "pet",
+      '<span class="tag">' + stage().emoji + " " + esc(player.pet.name) + "</span>",
+      "",
+      "sprite spr pet" + stage().i,
+      "夥伴之家",
+    ) +
     '</div><nav class="dock">' +
     btn("all", "全部地點", "layout-grid", "") +
-    btn("tasks", "任務", "scroll-text", "") +
+    btn(
+      "tasks",
+      "任務" + (claimable() ? '<em class="dot">' + claimable() + "</em>" : ""),
+      "scroll-text",
+      "",
+    ) +
     btn("photo", "拍照記錄", "camera", "green") +
     btn("ai", "AI 夥伴", "sprout", "") +
     btn("bag", "背包", "backpack", "") +
     "</nav></section>"
+  );
+}
+function xpBar() {
+  const L = levelInfo();
+  return (
+    '<div class="xp"><b>Lv.' +
+    L.lv +
+    '</b><span class="track"><i style="--color:#ffad32;width:' +
+    (L.cur / L.need) * 100 +
+    '%"></i></span><small>' +
+    L.cur +
+    " / " +
+    L.need +
+    " XP</small></div>"
   );
 }
 function pct(k) {
@@ -334,7 +383,14 @@ function dashboard() {
     '</nav><div><div class="banner"><h2>今天好，' +
     esc(player.name) +
     "</h2>" +
-    btn("tasks", "今日紀錄　" + tasks() + " / 4") +
+    xpBar() +
+    btn(
+      "tasks",
+      "今日任務　" +
+        QUESTS.filter((q) => q[3]()).length +
+        " / 4" +
+        (claimable() ? '<em class="dot">' + claimable() + "</em>" : ""),
+    ) +
     '<i class="sprite"></i><i class="sprite spr"></i></div><div class="metrics"><div class="card ring"><button class="donut" style="padding:0;--fill:' +
     pct("kcal") +
     '" data-a="targets"><div>' +
@@ -379,6 +435,7 @@ function dashboard() {
             t +
             "<strong>" +
             sum(k) +
+            (k === "water" ? " / " + waterGoal() : "") +
             " " +
             u +
             "</strong></span>" +
@@ -395,13 +452,23 @@ function dashboard() {
   );
 }
 // Local manual log. Photo previews use temporary blob URLs only.
-function record(k, photo = false) {
+function record(k, photo = false, slot0 = "") {
   const food = k === "meal",
     title = places.find((p) => p[0] === k)[1];
   const items = food
-    ? '<label>餐點名稱<input name="title" required maxlength="60" placeholder="例如 雞肉便當"></label><div class="tiles">' +
+    ? (player.favs.length
+        ? '<div class="chips"><small>常用：</small>' +
+          player.favs.map((x, i) => btn("fav:" + i, esc(x.title), "", "")).join("") +
+          "</div>"
+        : "") +
+      '<label>餐點名稱<input name="title" required maxlength="60" list="foods" autocomplete="off" placeholder="輸入或選擇，例如 雞腿便當"></label><datalist id="foods">' +
+      FOODS.map((x) => '<option value="' + x[0] + '">' + x[1] + "・" + x[2] + " kcal</option>").join("") +
+      '</datalist><div class="tiles"><label>餐別' +
+      select("slot", SLOTS, { slot: slot0 || defaultSlot() }) +
+      "</label>" +
+      num("serv", "份數", 20, 1, 0.5) +
       nutrition() +
-      "</div>"
+      '</div><label><input type="checkbox" name="fav"> 加入常用餐點</label>'
     : k === "sport"
       ? '<label>運動名稱<input name="title" maxlength="60" required placeholder="例如 快走"></label>' +
         num(k, "本次運動（分鐘）", 1440, "", 1, true)
@@ -414,28 +481,32 @@ function record(k, photo = false) {
       k +
       '">' +
       (food
-        ? '<label>餐點照片（選填）<input id="pic" type="file" accept="image/*"></label><img id="preview" hidden><small>照片只供本次預覽，不會儲存或上傳。V0.1 請手動填寫營養資訊，留空欄位不計入加總。</small>'
+        ? '<label>餐點照片（選填）<input id="pic" type="file" accept="image/*"></label><img id="preview" hidden><div id="guess"></div><small>照片只在這台裝置上預覽與辨識，不會儲存或上傳。從清單選擇餐點會自動帶入估計營養值，也可以自行修改；留空欄位不計入加總。</small>'
         : "") +
       items +
       '<button class="green pill">儲存今日紀錄</button></form><div class="actions">' +
       btn("history", "查看紀錄", "history") +
       "</div>",
   );
+  if (food) mealForm($("#record"));
   if (food)
     $("#pic").onchange = (e) => {
       const f = e.target.files[0];
       if (photoUrl) URL.revokeObjectURL(photoUrl);
       $("#preview").hidden = !f;
       if (f) $("#preview").src = photoUrl = URL.createObjectURL(f);
+      if (f) guessUI();
+      else $("#guess").innerHTML = "";
     };
 }
-function nutrition(t = {}) {
+function nutrition(t = {}, water = false) {
   return [
     ["kcal", "熱量 kcal"],
     ["protein", "蛋白質 g"],
     ["carbs", "碳水 g"],
     ["fat", "脂肪 g"],
   ]
+    .concat(water ? [["water", "飲水 ml"]] : [])
     .map(([k, n]) => num(k, n, 50000, t[k] || "", 0.1))
     .join("");
 }
@@ -453,7 +524,7 @@ function detail(d = day) {
             .map(
               (r, i) =>
                 '<div class="row log"><span>' +
-                esc(r.title || labels[r.type]) +
+                esc((r.slot ? r.slot + "・" : "") + (r.title || labels[r.type])) +
                 "<br><small>" +
                 esc(
                   r.type === "meal"
@@ -496,7 +567,7 @@ function pending(title, txt) {
 function settings() {
   modal(
     "設定與存檔",
-    "<p>FitMate　V0.1　" +
+    "<p>FitMate　V0.5　" +
       (player ? (slot === "main" ? "本機玩家" : "遊客") : "") +
       "</p><small>" +
       warn() +
@@ -526,7 +597,7 @@ function clean(p) {
     if (!cond) throw Error("invalid");
   };
   valid(
-    p?.version === 1 &&
+    (p?.version === 1 || p?.version === 2) &&
       typeof p.name === "string" &&
       p.name.length <= 16 &&
       roles.includes(p.role) &&
@@ -550,7 +621,7 @@ function clean(p) {
     return o;
   };
   const foodKeys = ["kcal", "protein", "carbs", "fat"];
-  if (p.targets) out.targets = numbers(p.targets, foodKeys);
+  if (p.targets) out.targets = numbers(p.targets, foodKeys.concat("water"));
   valid(p.days && typeof p.days === "object" && !Array.isArray(p.days));
   for (let [d, list] of Object.entries(p.days)) {
     valid(/^\d{4}-\d{2}-\d{2}$/.test(d) && Array.isArray(list));
@@ -566,11 +637,77 @@ function clean(p) {
         title: x.title,
         ...numbers(x, x.type === "meal" ? foodKeys : [x.type]),
       };
+      if (x.type === "meal" && SLOTS.includes(x.slot)) r.slot = x.slot;
       valid(r.type === "meal" || r[r.type] > 0);
       return r;
     });
   }
+  if (p.version === 2) cleanV2(p, out, valid, numbers, foodKeys);
+  out.lvSeen = Math.max(out.lvSeen, levelOf(out));
   return out;
+}
+const isDate = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const isInt = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+// V0.2–V0.5 fields. Imported chat text is reduced to plain text plus <br>.
+function cleanV2(p, out, valid, numbers, foodKeys) {
+  valid(isInt(p.coins, 1e7) && isInt(p.gems, 1e7) && isInt(p.lvSeen, 99));
+  Object.assign(out, { coins: p.coins, gems: p.gems, lvSeen: p.lvSeen });
+  valid(p.claimed && typeof p.claimed === "object" && !Array.isArray(p.claimed));
+  const ids = ["meal", "water", "sport", "sleep", "all"];
+  for (const [d, list] of Object.entries(p.claimed)) {
+    valid(isDate(d) && Array.isArray(list) && list.every((i) => ids.includes(i)));
+    out.claimed[d] = [...new Set(list)];
+  }
+  const pet = p.pet || {},
+    c = pet.care || {};
+  valid(typeof pet.name === "string" && pet.name.trim() && pet.name.length <= 12 && isInt(pet.bond, 1e6));
+  out.pet = { name: pet.name, bond: pet.bond, care: {} };
+  if (isDate(c.date) && isInt(c.pat, 1) && isInt(c.feed, 3) && isInt(c.play, 1))
+    out.pet.care = { date: c.date, pat: c.pat, feed: c.feed, play: c.play };
+  const m = p.memory || {};
+  valid(Array.isArray(m.notes) && Array.isArray(m.chats) && isInt(m.count, 1e7));
+  out.memory.count = m.count;
+  out.memory.first = isDate(m.first) ? m.first : "";
+  out.memory.last = isDate(m.last) ? m.last : "";
+  out.memory.notes = m.notes
+    .filter((n) => isDate(n?.d) && typeof n.t === "string" && n.t.length <= 60)
+    .slice(-MEM_NOTES)
+    .map((n) => ({ d: n.d, t: n.t }));
+  const plain = (t) =>
+    t
+      .replace(/<br>/g, "\n")
+      .replace(/<\/?small>/g, "")
+      .replace(/&(?![a-z]+;|#\d+;)/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br>");
+  out.memory.chats = m.chats
+    .filter((x) => typeof x?.t === "string" && x.t.length <= 2000)
+    .slice(-MEM_CHATS)
+    .map((x) => {
+      if (x.me) return { me: true, t: x.t.slice(0, 100) };
+      const r = { t: plain(x.t) },
+        go = Array.isArray(x.go)
+          ? x.go.filter((g) => CHAT_GO.includes(g?.a) && typeof g.t === "string" && g.t.length <= 12)
+          : [];
+      if (go.length) r.go = go.map((g) => ({ a: g.a, t: esc(g.t) }));
+      return r;
+    });
+  valid(Array.isArray(p.favs) && p.favs.length <= 20);
+  out.favs = p.favs.map((x) => {
+    valid(typeof x?.title === "string" && x.title.length <= 60);
+    return { title: x.title, ...numbers(x, foodKeys) };
+  });
+}
+// Level from a save that is not loaded yet.
+function levelOf(save) {
+  const keep = player;
+  player = save;
+  try {
+    return levelInfo().lv;
+  } finally {
+    player = keep;
+  }
 }
 let pendingImport;
 $("#load").onchange = async (e) => {
@@ -595,7 +732,7 @@ $("#load").onchange = async (e) => {
   } catch {
     modal(
       "無法匯入",
-      "<p>請選擇 FitMate V0.1 匯出的 JSON 存檔（上限 8 MB）。原有進度未變動。</p>",
+      "<p>請選擇 FitMate 匯出的 JSON 存檔（上限 8 MB）。原有進度未變動。</p>",
     );
   }
 };
@@ -603,6 +740,13 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target,
     v = Object.fromEntries(new FormData(f));
+  if (f.id === "chat") return say(v.msg || "");
+  if (f.id === "petname") {
+    player.pet.name = v.name.trim().slice(0, 12) || "芽芽";
+    save();
+    draw();
+    return petHome();
+  }
   if (f.id === "profile") {
     const p = f.dataset.slot ? fresh() : player;
     Object.assign(p, {
@@ -623,16 +767,14 @@ document.addEventListener("submit", (e) => {
       f.reportValidity();
       return;
     }
-    for (const k of [
-      "kcal",
-      "protein",
-      "carbs",
-      "fat",
-      "water",
-      "sport",
-      "sleep",
-    ])
-      if (v[k]) item[k] = +v[k];
+    const keys = type === "meal" ? ["kcal", "protein", "carbs", "fat"] : [type];
+    for (const k of keys) if (v[k]) item[k] = +v[k];
+    if (type === "meal" && SLOTS.includes(v.slot)) item.slot = v.slot;
+    if (type === "meal" && v.fav) {
+      const fav = { title: item.title };
+      for (const k of MACROS) if (item[k] !== undefined) fav[k] = Math.round((item[k] / (+v.serv || 1)) * 10) / 10;
+      player.favs = [fav].concat(player.favs.filter((x) => x.title !== fav.title)).slice(0, 20);
+    }
     day = dateKey();
     player.days[day] = data()
       .filter((x) => type !== "sleep" || x.type !== "sleep")
@@ -647,11 +789,16 @@ document.addEventListener("submit", (e) => {
   closeBox();
   draw();
   save();
-  toast(f.id === "targets" ? "已更新每日目標" : "已儲存今日紀錄");
+  if (f.id === "targets") return toast("已更新每日目標");
+  const ready = claimable();
+  toast(ready ? "已儲存！有 " + ready + " 個任務獎勵可以領取" : "已儲存今日紀錄");
+  checkLevel();
 });
 // All routes are triggered by buttons, never by character movement.
 async function action(id) {
   const [a, s, n] = id.split(":");
+  if (!["next", "skipmove", "endrun"].includes(a)) stopRun();
+  if (!["camon", "camstop"].includes(a)) stopPose();
   if (a === "close") return closeBox();
   if (a === "settings") return settings();
   if (a === "load") return $("#load").click();
@@ -701,16 +848,45 @@ async function action(id) {
       "冒險村・全部地點",
       '<div class="tiles">' +
         places.map(([k, t, i]) => btn(k, t, i, "")).join("") +
-        "</div><p><small>V0.1 開放日常紀錄、個人資料與本機存檔。其他地點可預覽後續功能。</small></p>",
+        "</div><p><small>V0.5 開放生活紀錄、等級任務、夥伴養成、芽芽聊天、飲食管理與訓練。冒險公會與神秘商店將於後續版本開放。</small></p>",
     );
   if (a === "photo") return record("meal", true);
+  if (a === "addmeal") return record("meal", false, s);
+  if (a === "fav") return useFav(s);
+  if (a === "meal") return dietHub();
+  if (a === "week") return weekReport();
+  if (a === "smart") return smartTargets();
+  if (a === "apply") {
+    player.targets = suggest();
+    save();
+    draw();
+    closeBox();
+    return toast("已套用建議目標");
+  }
+  if (a === "sport") return trainHub();
+  if (a === "manualsport") return record("sport");
+  if (a === "book") return library();
+  if (a === "move") return moveInfo(s);
+  if (a === "workout") return workout();
+  if (a === "next") return nextSet();
+  if (a === "skipmove") return skipMove();
+  if (a === "endrun") return finishRun();
+  if (a === "pose") return poseView(s);
+  if (a === "camon") return camOn(s);
+  if (a === "camstop") return camStop();
+  if (a === "claim") return claim(s);
+  if (["pat", "feed", "play"].includes(a)) return petCare(a);
+  if (a === "rename") return renamePet();
+  if (a === "pet") return petHome();
+  if (a === "ai") return chat();
   if (Object.hasOwn(labels, a)) return record(a);
   if (a === "targets")
     return modal(
       "每日營養目標",
-      '<p>自行填寫想追蹤的每日數值，留空即可關閉該項進度條。</p><form id="targets"><div class="tiles">' +
-        nutrition(player.targets) +
-        '</div><button class="green">儲存目標</button></form>',
+      '<p>自行填寫想追蹤的每日數值，留空即可關閉該項進度條。飲水留空時，依體重每公斤 35 ml 估算。</p><form id="targets"><div class="tiles">' +
+        nutrition(player.targets, true) +
+        '</div><button class="green">儲存目標</button></form>' +
+        btn("smart", "依個人資料建議", "flame"),
     );
   if (a === "history") return detail();
   if (a === "del")
@@ -729,59 +905,31 @@ async function action(id) {
     draw();
     return detail(s);
   }
-  if (a === "tasks")
-    return modal(
-      "今天的生活紀錄",
-      "<p>已記錄 " +
-        tasks() +
-        ' / 4 項，按下項目即可新增。</p><div class="list">' +
-        Object.entries(labels)
-          .map(([k, l]) =>
-            btn(
-              k,
-              l,
-              data().some((x) => x.type === k) ? "badge-check" : "plus",
-            ),
-          )
-          .join("") +
-        "</div><p><small>遊戲獎勵與 AI 任務將於後續版本開放。</small></p>",
-    );
+  if (a === "tasks") return questBoard();
   if (a === "tree")
     return modal(
       "生命之樹",
-      "<p>今日熱量 " +
+      xpBar() +
+        "<p>今日熱量 " +
         sum("kcal") +
         " kcal，飲水 " +
         sum("water") +
-        ' ml。</p><div class="list">' +
+        " / " +
+        waterGoal() +
+        " ml，運動 " +
+        sum("sport") +
+        " 分鐘。連續紀錄 🔥 " +
+        streak() +
+        ' 天。</p><div class="list">' +
+        btn("tasks", "任務公告欄", "scroll-text") +
         btn("health", "健康管理", "heart-pulse", "green") +
         btn("history", "紀錄明細", "history") +
         btn("targets", "每日營養目標", "pencil") +
         "</div>",
     );
-  if (a === "house")
-    return modal(
-      "個人小屋",
-      "<p>" +
-        esc(player.name) +
-        "　Lv.1　" +
-        player.role +
-        "</p><p>健身目標　" +
-        player.goal +
-        '</p><div class="actions">' +
-        btn("profile", "個人資料", "pencil") +
-        btn("settings", "設定與存檔", "settings") +
-        "</div><p><small>換裝與家具將於後續版本開放。</small></p>",
-    );
-  if (a === "pet" || a === "ai")
-    return modal(
-      a === "pet" ? "夥伴之家" : "AI 夥伴",
-      '<div class="row"><i class="sprite spr"></i><p>我是芽芽，喜歡陪你一起探索！<br><small>幼年期 · Lv.1</small></p></div><p>目前提供固定的新手引導。寵物養成與 Gemini 聊天將於後續版本開放。</p>' +
-        btn("guide", "看看新手引導", "sprout", "green"),
-    );
+  if (a === "house") return house();
   const next = {
     friends: ["冒險公會", "好友邀請、動態牆及排行榜。"],
-    book: ["智慧圖書館", "健身動作教學與 AI 分析報告。"],
     shop: ["神秘商店", "服裝、家具與寵物配件。"],
     bag: ["背包", "收藏裝備及查看道具。"],
   };
